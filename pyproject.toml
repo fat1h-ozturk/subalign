@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "altyazi-senkron"
+name = "subalign"
 version = "0.1.0"
-description = "AI destekli, yüksek hassasiyetli film ve dizi altyazı senkronizasyon aracı."
+description = "AI-powered, high-precision subtitle synchronization tool for movies and TV shows."
 authors = [{ name = "Fatih" }]
 readme = "README.md"
 requires-python = ">=3.9"
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-altyazi-senkron = "altyazi_senkron.cli:main"
+subalign = "subalign.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

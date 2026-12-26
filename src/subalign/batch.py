@@ -72,9 +72,9 @@ def get_synced_output_path(
         tag = sub_lang.lower()
     else:
         detected_tag = extract_subtitle_lang_tag(subtitle_path)
-        tag = detected_tag if detected_tag else "tr"
+        tag = detected_tag if detected_tag else "en"
 
-    # Strip existing language suffixes from base_name to avoid Dizi.S01E01.en.en[synced].srt
+    # Strip existing language suffixes from base_name to avoid Series.S01E01.en.en[synced].srt
     for possible_tag in [tag, "tr", "tur", "en", "eng", "de", "ger", "fr", "fra", "es", "spa", "it", "ita"]:
         if base_name.lower().endswith(f".{possible_tag}"):
             base_name = base_name[: -(len(possible_tag) + 1)]
@@ -85,7 +85,7 @@ def get_synced_output_path(
 
 def find_video_subtitle_pairs(
     directory: Path,
-    sub_lang: str = "tr",
+    sub_lang: str = "en",
     recursive: bool = False,
 ) -> List[Tuple[Path, Path, Path]]:
     """
@@ -93,7 +93,7 @@ def find_video_subtitle_pairs(
     
     Args:
         directory: Directory to search
-        sub_lang: Target subtitle language code (e.g. 'tr', 'en', 'de', or 'all'). Default 'tr'.
+        sub_lang: Target subtitle language code (e.g. 'en', 'tr', 'de', or 'all'). Default 'en'.
         recursive: Whether to search subdirectories recursively.
 
     Returns:
@@ -126,7 +126,7 @@ def find_video_subtitle_pairs(
     # Sort videos alphabetically
     video_files.sort(key=lambda x: str(x).lower())
 
-    lang_lower = sub_lang.lower() if sub_lang else "tr"
+    lang_lower = sub_lang.lower() if sub_lang else "en"
     if lang_lower == "en":
         target_aliases = ["en", "eng"]
     elif lang_lower == "tr":

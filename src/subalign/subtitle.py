@@ -24,7 +24,7 @@ def detect_file_encoding(file_path: Path) -> str:
     except Exception:
         pass
     
-    # Common fallbacks for Turkish subtitles
+    # Common fallbacks for legacy/regional encodings
     for enc in ['utf-8', 'cp1254', 'iso-8859-9', 'latin-1']:
         try:
             raw.decode(enc)

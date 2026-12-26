@@ -1,7 +1,7 @@
 from typer.testing import CliRunner
 from pathlib import Path
-from altyazi_senkron.cli import app
-from altyazi_senkron.subtitle import format_srt_timestamp
+from subalign.cli import app
+from subalign.subtitle import format_srt_timestamp
 
 runner = CliRunner()
 
@@ -32,19 +32,19 @@ English line four.
     shift = 3.500
     target_content = f"""1
 {format_srt_timestamp(5.0 - shift)} --> {format_srt_timestamp(8.0 - shift)}
-Türkçe satır bir.
+Target line one.
 
 2
 {format_srt_timestamp(12.5 - shift)} --> {format_srt_timestamp(16.0 - shift)}
-Türkçe satır iki.
+Target line two.
 
 3
 {format_srt_timestamp(20.0 - shift)} --> {format_srt_timestamp(24.0 - shift)}
-Türkçe satır üç.
+Target line three.
 
 4
 {format_srt_timestamp(30.0 - shift)} --> {format_srt_timestamp(33.5 - shift)}
-Türkçe satır dört.
+Target line four.
 """
     target_file = tmp_path / "target.srt"
     target_file.write_text(target_content, encoding="utf-8")
@@ -58,12 +58,12 @@ Türkçe satır dört.
 
     assert result.exit_code == 0
     assert output_file.exists()
-    assert "Senkronizasyon Sonuç Raporu" in result.output
+    assert "Synchronization Report" in result.output
 
 
 def test_cli_batch_empty_dir(tmp_path: Path):
     """Test batch command when no matching pairs are present in directory."""
     result = runner.invoke(app, ["batch", str(tmp_path)])
     assert result.exit_code == 0
-    assert "dosyası bulunamadı" in result.output
+    assert "No matching video" in result.output
 

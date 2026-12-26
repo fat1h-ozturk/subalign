@@ -1,6 +1,6 @@
 import pytest
-from altyazi_senkron.models import SubtitleItem, SpeechSegment, AlignmentSegment
-from altyazi_senkron.snapper import SubtitleSnapper
+from subalign.models import SubtitleItem, SpeechSegment, AlignmentSegment
+from subalign.snapper import SubtitleSnapper
 
 
 def test_snapper_fine_tuning():

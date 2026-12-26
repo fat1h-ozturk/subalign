@@ -1,30 +1,30 @@
-# altyazi-senkron
+# subalign
 
-**altyazi-senkron**, `ffsubsync` ve `alass-cli` gibi geleneksel araçların sıklıkla başarısız olduğu, anlamsız kaymalar yaptığı ve müzik/patlama seslerine takıldığı senaryoları çözmek için geliştirilmiş **yeni nesil, AI destekli ve yüksek hassasiyetli altyazı senkronizasyon aracıdır**.
+**subalign** is a **next-generation, AI-powered, high-precision subtitle synchronization tool** built to solve the tricky scenarios where traditional tools like `ffsubsync` and `alass-cli` frequently fail, produce erratic shifts, or get fooled by background music and sound effects.
 
 ---
 
-## 🎯 Neden altyazi-senkron?
+## 🎯 Why subalign?
 
-| Problem | ffsubsync / alass | altyazi-senkron |
+| Problem | ffsubsync / alass | subalign |
 | :--- | :--- | :--- |
-| **Gürültü & Müzik Yanılgısı** | WebRTC VAD müzik ve patlamaları "ses" sanır; yanlış sahneye kilitlenir. | **Faster-Whisper + Silero VAD + `no_speech_prob` filtresi** ile sahte sesler elenir, yalnızca gerçek diyaloglar referans alınır. |
-| **Rastgele / Alakasız Kaymalar** | Çapraz korelasyon yerel tepe noktalarına takılıp altyazıyı $\pm 100$ sn kaydırabilir. | **RANSAC + Konuşma Ritim Analizi (Fingerprinting)** ile aykırı değerler dışlanır, matematiksel küresel uyum bulunur. |
-| **FPS / Hız Farkı (Drift)** | 23.976 $\leftrightarrow$ 25 FPS gibi dönüşümlerde zamanla açılma yaşanır. | 23.976, 24, 25 (PAL), 29.97 (NTSC), 30 FPS arası tüm standart dönüşüm oranlarını otomatik dener (0.79x – 1.26x). |
-| **Çoklu Reklam Araları / Kesintiler** | TV yayınlarında reklam aralarından sonra zincirleme olarak senkron dağılır. | **Rekürsif Değişim Noktası Analizi (Recursive Multi-cut)** ile 1, 2 veya 3 reklam arası içeren bölümleri parçalara ayırarak çözer. |
-| **Milisaniyelik Uyum (Snapping)** | Altyazı kabaca oturur fakat dudak hareketlerine tam kenetlenmez. | **$O(\log N)$ Snapper Motoru** ile altyazı başlangıç ve bitişini milisaniyelik hassasiyetle konuşma sınırlarına kilitler. |
-| **Çift / Çoklu Bölüm Desteği** | `S01E01-E02` gibi yayınları tanıyamaz veya yanlış eşleştirir. | Özel Regex motoru `S01E01-E02`, `1x01-02`, `Ep01` gibi tüm kalıpları çözer. |
-| **Doğrulama ve Güven Skoru** | Hatalı çıksa bile kullanıcıya bildirmeden yanlış dosyayı kaydeder. | İşlem sonunda örtüşme yüzdesi, güven skoru ve net durum raporu sunar. |
+| **Noise & Music False Positives** | WebRTC VAD mistakes music and explosions for speech, locking onto the wrong scene. | **Faster-Whisper + Silero VAD + `no_speech_prob` filtering** eliminates non-speech audio and anchors strictly on real dialogue. |
+| **Random / Erratic Offsets** | Cross-correlation can get stuck on local peaks and shift subtitles by $\pm 100$ seconds. | **RANSAC + Speech Rhythm Fingerprinting** rejects outliers and finds the mathematically optimal global alignment. |
+| **FPS / Speed Drift** | Conversions like 23.976 $\leftrightarrow$ 25 FPS cause subtitles to gradually drift out of sync. | Automatically tests standard conversion ratios across 23.976, 24, 25 (PAL), 29.97 (NTSC), and 30 FPS (0.79x - 1.26x). |
+| **Multiple Ad Breaks / Cuts** | TV broadcasts with commercial breaks cause cascading desynchronization after each cut. | **Recursive Multi-Cut Change-Point Analysis** splits episodes with 1, 2, or 3 ad breaks into segments and aligns each cleanly. |
+| **Millisecond Precision (Snapping)** | Subtitles land roughly in place but do not lock tightly to spoken dialogue boundaries. | **$O(\log N)$ Snapper Engine** snaps subtitle start and end timestamps to speech boundaries with millisecond precision. |
+| **Double / Multi-Episode Support** | Fails to recognize or mismatches releases like `S01E01-E02`. | Custom regex engine handles `S01E01-E02`, `1x01-02`, `Ep01`, and other naming patterns accurately. |
+| **Verification & Confidence Score** | Saves broken output silently even when alignment fails. | Reports overlap percentage, confidence score, and a clear status summary after every run. |
 
 ---
 
-## 🚀 Kurulum Rehberi
+## 🚀 Installation Guide
 
-Aracın videolardan ses analizi yapabilmesi için sisteminizde **FFmpeg** ve **Python (>= 3.9)** bulunmalıdır.
+To analyze audio from video files, your system needs **FFmpeg** and **Python (>= 3.9)**.
 
-### 1. Ön Gereksinim: FFmpeg Kurulumu
+### 1. Prerequisite: Install FFmpeg
 
-* **Windows:** PowerShell'i yönetici olarak açın ve çalıştırın:
+* **Windows:** Open PowerShell as Administrator and run:
   ```powershell
   winget install Gyan.FFmpeg
   ```
@@ -47,159 +47,158 @@ Aracın videolardan ses analizi yapabilmesi için sisteminizde **FFmpeg** ve **P
 
 ---
 
-### 2. İşletim Sistemine Göre Kurulum
+### 2. Platform-Specific Installation
 
-Projeyi bilgisayarınıza klonlayın:
+Clone the repository:
 ```bash
-git clone https://github.com/fatihozturk-1/altyazi-senkron.git
-cd altyazi-senkron
+git clone https://github.com/fat1h-ozturk/subalign.git
+cd subalign
 ```
 
 ---
 
-#### 🪟 Windows Kurulumu (`pipx` ile - Önerilen)
+#### 🪟 Windows Installation (via `pipx` - Recommended)
 
-Windows'ta aracı herhangi bir klasörden (C:\, D:\ vb.) bağımsız bir program gibi çalıştırabilmek için **`pipx`** kullanılır.
+On Windows, **`pipx`** lets you run `subalign` as a standalone command from any folder (C:\, D:\, etc.).
 
-1. **pipx'in kurulu olduğundan emin olun:**
+1. **Make sure `pipx` is installed:**
    ```powershell
    pip install pipx
    pipx ensurepath
    ```
-   *(Not: `pipx ensurepath` komutunu çalıştırdıktan sonra terminali bir kez kapatıp yeniden açın).*
+   *(Note: After running `pipx ensurepath`, close and reopen your terminal once).*
 
-2. **altyazi-senkron'u kurun:**
+2. **Install `subalign`:**
    ```powershell
    pipx install .
    ```
 
-> **Tebrikler!** Artık PowerShell, CMD veya Windows Terminal'de nerede olursanız olun doğrudan `altyazi-senkron` yazarak kullanabilirsiniz.
+> **All set!** You can now run `subalign` directly from PowerShell, Command Prompt, or Windows Terminal in any directory.
 
 ---
 
-#### 🐧 Linux & macOS Kurulumu
+#### 🐧 Linux & macOS Installation
 
-Aşağıdaki yöntemlerden birini seçebilirsiniz:
+Choose any of the following methods:
 
-##### Yöntem A: Otomatik Kurulum Scripti (En Kolay)
-Repodaki hazır script sanal ortamı kurar, bağımlılıkları yükler ve global komutu oluşturur:
+##### Option A: Automated Install Script (Easiest)
+The included script sets up a virtual environment, installs dependencies, and creates a global CLI symlink:
 ```bash
 ./install.sh
 ```
 
-##### Yöntem B: pipx ile Kurulum
+##### Option B: Install with `pipx`
 ```bash
 pipx install .
 ```
 
-##### Yöntem C: Klasik Python Sanal Ortam (`venv`)
+##### Option C: Standard Python Virtual Environment (`venv`)
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
 
-# Her dizinden doğrudan çalıştırabilmek için global kısayol ekleyin:
+# Create a global symlink so you can run it from any directory:
 mkdir -p ~/.local/bin
-ln -sf $(pwd)/.venv/bin/altyazi-senkron ~/.local/bin/altyazi-senkron
+ln -sf $(pwd)/.venv/bin/subalign ~/.local/bin/subalign
 ```
 
 ---
 
-## 💻 Kullanım Kılavuzu
+## 💻 Usage Guide
 
-Kurulum tamamlandıktan sonra terminali **istediğiniz klasörde** açıp doğrudan komutları çalıştırabilirsiniz.
+Once installed, open a terminal in **any folder** and run `subalign` directly.
 
-### 1. Toplu Dizi / Film Senkronizasyonu (`batch` veya `.`)
-Bulunduğunuz klasördeki tüm video dosyalarını ve altyazıları otomatik tespit eder, sırayla senkronize eder ve `.<dil>[synced].srt` olarak kaydeder:
+### 1. Batch TV Show / Movie Sync (`batch` or `.`)
+Automatically discovers all video and subtitle files in the target directory, synchronizes them in order, and saves outputs as `.<lang>[synced].srt`:
 
 ```bash
-# Bulunduğunuz klasördeki Türkçe altyazıları tek komutla senkronla:
-altyazi-senkron .
-# (veya klasik komut: altyazi-senkron batch)
+# Sync English subtitles (.en.srt, default) in the current directory:
+subalign .
+# (or using the explicit subcommand: subalign batch)
 
-# 🇬🇧 İNGİLİZCE ALTYAZILARI (.en.srt) TEK KOMUTLA SENKRONLA:
-altyazi-senkron . --sub en
-# (Çıktılar otomatik olarak Dizi.S01E01.en[synced].srt şeklinde üretilir)
+# Sync Turkish subtitles (.tr.srt) in the current directory:
+subalign . --sub tr
+# (Outputs are saved as Show.S01E01.tr[synced].srt)
 
-# İngilizce sesli bir dizide İngilizce altyazıları en yüksek doğrulukla senkronla:
-altyazi-senkron . --sub en --lang en
+# Sync German subtitles (.de.srt) with English audio for maximum accuracy:
+subalign . --sub de --lang en
 
-# Dışarıdan başka bir klasörü senkronla:
-altyazi-senkron "D:\Diziler\The Walking Dead\Season 03" --sub en
+# Sync another directory by path:
+subalign "D:\Shows\The Walking Dead\Season 03" --sub tr
 ```
 
-* **Çok Dilli Altyazı Desteği (`--sub`):** Klasörde hem `.tr.srt` hem `.en.srt` olsa bile `--sub en` diyerek sadece İngilizce altyazıları hedefleyebilirsiniz.
-* **Gelişmiş Bölüm Eşleştirme:** `S01E01`, `1x01` ve çift bölümlü `S01E01-E02` / `1x01-02` dosyalarını kusursuz eşleştirir.
-* **Akıllı Model Önbelleği:** Yapay zeka modeli her bölüm için tekrar tekrar yüklenmez; bellekte tutulur ve sonraki bölümler çok daha hızlı işlenir.
-* **Kaldığı Yerden Devam:** Zaten `[synced].srt` üretilmiş olan dosyalar otomatik atlanır (tekrar işlemek için `--force` eklenebilir).
+* **Multi-Language Subtitle Targeting (`--sub`):** Even if a folder contains `.en.srt`, `.tr.srt`, and `.de.srt` side by side, `--sub tr` or `--sub de` targets only the language you specify (defaults to `en`, or use `--sub all` for every language).
+* **Smart Episode Matching:** Accurately pairs `S01E01`, `1x01`, and double-episode files like `S01E01-E02` / `1x01-02`.
+* **In-Memory Model Caching:** The AI model is loaded once and reused across episodes, making subsequent episodes significantly faster.
+* **Resume Support:** Files that already have a `[synced].srt` output are skipped automatically (pass `--force` to re-process them).
 
 ---
 
-### 2. Tek Bir Dosyayı Senkronize Etme (`sync`)
-Belirli bir video ve altyazıyı senkronize etmek için:
+### 2. Sync a Single File (`sync`)
+Synchronize a specific video and subtitle pair:
 ```bash
-altyazi-senkron sync film.mkv altyazi_tr.srt -o senkron_tr.srt
+subalign sync movie.mkv subtitles_en.srt -o synced_en.srt
 ```
 
-#### 💡 İpucu: En Yüksek Hassasiyet İçin Parametreler
+#### 💡 Tip: Parameters for Maximum Precision
 ```bash
-# İngilizce sesli bir film için dil ipucu ve daha büyük model:
-altyazi-senkron sync film.mkv altyazi_tr.srt --lang en --model small
+# Provide an audio language hint and a larger Whisper model for challenging audio:
+subalign sync movie.mkv subtitles_en.srt --lang en --model small
 
-# Hızlı konuşulan dizilerde diyalog ayrımını hassaslaştırmak için:
-altyazi-senkron sync dizi.mkv altyazi_tr.srt --vad-silence 150
-```
-
----
-
-### 3. Gömülü Altyazı Kısayolu (`--use-embedded`)
-Videonuzun içinde zaten orijinal dilde (örn. İngilizce) gömülü bir altyazı varsa, ses analizine hiç girmeden **2 saniyede** Türkçe altyazıyı bu referansa kilitler:
-```bash
-altyazi-senkron sync film.mkv altyazi_tr.srt --use-embedded
-# veya toplu işlemde:
-altyazi-senkron batch --use-embedded
+# Tighten dialogue segmentation for fast-paced TV shows:
+subalign sync episode.mkv subtitles_en.srt --vad-silence 150
 ```
 
 ---
 
-### 4. İki Altyazı Arası Senkronizasyon (Sub-to-Sub)
-Elinizde videoyla tam uyumlu bir yabancı altyazı ve kaymış bir Türkçe altyazı varsa ses analizine gerek kalmadan doğrudan senkronlayabilirsiniz:
+### 3. Embedded Subtitle Shortcut (`--use-embedded`)
+If your video already contains an embedded subtitle track (e.g., original English captions), `subalign` can skip audio analysis completely and lock your external subtitle to that reference in **around 2 seconds**:
 ```bash
-altyazi-senkron sync ingilizce.srt turkce.srt -o duzeltilmis_turkce.srt
+subalign sync movie.mkv subtitles_tr.srt --use-embedded
+# or in batch mode:
+subalign batch --sub tr --use-embedded
 ```
 
 ---
 
-### 5. Medya Bilgilerini İnceleme (`info`)
-Video dosyasındaki ses kanallarını ve gömülü altyazı akışlarını listelemek için:
+### 4. Subtitle-to-Subtitle Sync (Sub-to-Sub)
+If you already have an accurately timed reference subtitle in another language and an out-of-sync target subtitle, you can align them directly without touching the video or audio:
 ```bash
-altyazi-senkron info film.mkv
+subalign sync english_ref.srt turkish_unsynced.srt -o turkish_synced.srt
 ```
 
 ---
 
-## ⚙️ Parametreler ve Seçenekler
+### 5. Inspect Media Streams (`info`)
+List the audio tracks and embedded subtitle streams inside a video file:
+```bash
+subalign info movie.mkv
+```
 
-| Parametre | Komut | Açıklama |
+---
+
+## ⚙️ Parameters & Options
+
+| Parameter | Command | Description |
 | :--- | :--- | :--- |
-| `-m, --model` | `sync`, `batch` | Whisper model boyutu: `tiny`, `base`, `small`, `medium` *(Varsayılan: `base`, zorlu sesler için `small` önerilir)* |
-| `--sub-lang, --sub` | `batch` | Senkronlanacak hedef altyazı dili (örn: `tr`, `en`, `de` veya tümü için `all`). *(Varsayılan: `tr`)* |
-| `--lang` | `sync`, `batch` | Kaynak videonun ses dili (örn: `en`, `tr`, `de`, `fr`). Otomatik tespiti atlar, hız ve doğruluğu artırır. |
-| `--vad-silence` | `sync`, `batch` | İki konuşma arası minimum sessizlik eşiği (ms) *(Varsayılan: `300`). Hızlı konuşmalar için `150-200` önerilir.* |
-| `-d, --device` | `sync`, `batch` | Donanım birimi: `cpu`, `cuda` veya `auto` *(Varsayılan: `auto`)* |
-| `--use-embedded` | `sync`, `batch` | Varsa videodaki gömülü altyazıyı referans alarak ses analizini atlar. |
-| `--no-snap` | `sync`, `batch` | Milisaniyelik diyalog kenetlemesini (snapping) devre dışı bırakır. |
-| `-f, --force` | `batch` | Zaten `[synced].srt` olsa bile dosyayı tekrar senkronlar. |
-| `-r, --recursive` | `batch` | Alt klasörleri de tarar. |
-| `-t, --threads` | `sync`, `batch` | Kullanılacak CPU iş parçacığı sayısı *(Varsayılan: sistem çekirdekleri)* |
-| `-o, --output` | `sync` | Özel çıktı dosyası yolu *(Varsayılan: `<hedef>_synced.srt`)* |
+| `-m, --model` | `sync`, `batch` | Whisper model size: `tiny`, `base`, `small`, `medium` *(Default: `base`; `small` is recommended for noisy audio)* |
+| `--sub-lang, --sub` | `batch` | Target subtitle language to sync (e.g., `en`, `tr`, `de`, or `all` for all languages). *(Default: `en`)* |
+| `--lang` | `sync`, `batch` | Spoken audio language of the source video (e.g., `en`, `tr`, `de`, `fr`). Skips auto-detection for better speed and accuracy. |
+| `--vad-silence` | `sync`, `batch` | Minimum silence duration between speech segments in ms *(Default: `300`). Use `150-200` for fast dialogue.* |
+| `-d, --device` | `sync`, `batch` | Compute device: `cpu`, `cuda`, or `auto` *(Default: `auto`)* |
+| `--use-embedded` | `sync`, `batch` | Use an embedded subtitle stream as the reference when available, skipping audio analysis. |
+| `--no-snap` | `sync`, `batch` | Disable millisecond-level dialogue snapping. |
+| `-f, --force` | `batch` | Re-sync files even if a `[synced].srt` output already exists. |
+| `-r, --recursive` | `batch` | Recursively scan subdirectories. |
+| `-t, --threads` | `sync`, `batch` | Number of CPU threads to use *(Default: system core count)* |
+| `-o, --output` | `sync` | Custom output file path *(Default: `<target>_synced.srt`)* |
 
 ---
 
-## 🧪 Testleri Çalıştırma
+## 🧪 Running Tests
 
-Proje 18 adet kapsamlı birim ve uçtan uca entegrasyon testi ile korunmaktadır:
+The project is covered by 18 comprehensive unit and end-to-end integration tests:
 ```bash
 pytest -v
 ```
-

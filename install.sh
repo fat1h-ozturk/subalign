@@ -2,13 +2,13 @@
 set -e
 
 echo "========================================="
-echo "  altyazi-senkron Kurulum Sihirbazı"
+echo "  subalign Installation Wizard"
 echo "========================================="
 
-# 1. FFmpeg Kontrolü
+# 1. Check FFmpeg
 if ! command -v ffmpeg &> /dev/null; then
-    echo "⚠️  UYARI: 'ffmpeg' sisteminizde bulunamadı!"
-    echo "   altyazi-senkron'un ses analizi yapabilmesi için ffmpeg gereklidir."
+    echo "⚠️  WARNING: 'ffmpeg' was not found on your system!"
+    echo "   ffmpeg is required for subalign to perform audio analysis."
     echo "   Ubuntu/Debian: sudo apt install ffmpeg"
     echo "   Fedora/RHEL:   sudo dnf install ffmpeg"
     echo "   Arch Linux:    sudo pacman -S ffmpeg"
@@ -16,39 +16,39 @@ if ! command -v ffmpeg &> /dev/null; then
     echo ""
 fi
 
-# 2. Python Kontrolü
+# 2. Check Python
 if ! command -v python3 &> /dev/null; then
-    echo "❌ HATA: Python 3 bulunamadı. Lütfen Python 3.9 veya üzerini kurun."
+    echo "❌ ERROR: Python 3 was not found. Please install Python 3.9 or higher."
     exit 1
 fi
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="$PROJECT_DIR/.venv"
 
-echo "📦 1/3: Sanal ortam oluşturuluyor (.venv)..."
+echo "📦 1/3: Creating virtual environment (.venv)..."
 python3 -m venv "$VENV_DIR"
 
-echo "⬇️  2/3: Bağımlılıklar kuruluyor..."
+echo "⬇️  2/3: Installing dependencies..."
 "$VENV_DIR/bin/pip" install --upgrade pip --quiet
 "$VENV_DIR/bin/pip" install -e "$PROJECT_DIR" --quiet
 
-echo "🔗 3/3: Komut satırı kısayolu oluşturuluyor..."
+echo "🔗 3/3: Creating CLI symlink..."
 mkdir -p "$HOME/.local/bin"
-ln -sf "$VENV_DIR/bin/altyazi-senkron" "$HOME/.local/bin/altyazi-senkron"
+ln -sf "$VENV_DIR/bin/subalign" "$HOME/.local/bin/subalign"
 
 echo ""
 echo "========================================="
-echo "🎉 Kurulum Başarıyla Tamamlandı!"
+echo "🎉 Installation Completed Successfully!"
 echo "========================================="
 echo ""
-echo "Artık herhangi bir klasörde terminali açıp doğrudan şu komutları kullanabilirsiniz:"
+echo "You can now open a terminal in any directory and run:"
 echo ""
-echo "  • Bulunulan dizindeki tüm bölümleri senkronla: altyazi-senkron batch"
-echo "  • Tek bir filmi senkronla:                     altyazi-senkron sync film.mkv altyazi.srt"
-echo "  • Yardım menüsü:                               altyazi-senkron --help"
+echo "  • Sync all episodes in current folder: subalign batch"
+echo "  • Sync a single movie:                 subalign sync movie.mkv subtitles.srt"
+echo "  • Show help menu:                      subalign --help"
 echo ""
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
-    echo "⚠️  Not: ~/.local/bin dizini PATH değişkeninizde ekli değilse,"
-    echo "   terminal profilinize (~/.bashrc veya ~/.zshrc) şunu ekleyin:"
+    echo "⚠️  Note: If ~/.local/bin is not in your PATH,"
+    echo "   add the following line to your shell profile (~/.bashrc or ~/.zshrc):"
     echo '   export PATH="$HOME/.local/bin:$PATH"'
 fi

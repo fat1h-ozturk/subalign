@@ -29,12 +29,12 @@ from .detector import SpeechDetector
 from .matcher import SubtitleMatcher
 from .snapper import SubtitleSnapper
 from .validator import AlignmentValidator
-from .models import SpeechSegment, AlignmentResult
+from .models import SpeechSegment, AlignmentResult, SubtitleItem
 from .batch import find_video_subtitle_pairs
 
 app = typer.Typer(
-    name="altyazi-senkron",
-    help="AI destekli, yüksek hassasiyetli film ve dizi altyazı senkronizasyon aracı.",
+    name="subalign",
+    help="AI-powered, high-precision subtitle synchronization tool for movies and TV shows.",
     add_completion=False,
 )
 console = Console()
@@ -65,41 +65,41 @@ def process_single_sync(
     """
     temp_files = []
     try:
-        # 1. Altyazıyı Yükle
+        # 1. Load target subtitle
         try:
             target_items = load_subtitles(target_sub)
         except Exception as e:
-            return False, None, None, f"Hedef altyazı okunamadı: {e}"
+            return False, None, None, f"Failed to read target subtitle: {e}"
 
         if not target_items:
-            return False, None, None, "Hedef altyazı dosyası boş veya geçersiz."
+            return False, None, None, "Target subtitle file is empty or invalid."
 
         if show_details:
-            console.print(f"[green]✔[/green] Hedef altyazı okundu: [bold]{len(target_items)}[/bold] satır.")
+            console.print(f"[green]✔[/green] Loaded target subtitle: [bold]{len(target_items)}[/bold] lines.")
 
         speech_segments = []
 
-        # Senaryo A: Referans olarak altyazı verilmişse (Sub-to-Sub)
+        # Scenario A: Reference is a subtitle file (Sub-to-Sub)
         if _is_subtitle_file(reference):
             if show_details:
-                console.print("[yellow]ℹ[/yellow] Referans altyazı kullanılıyor (Sub-to-Sub).")
+                console.print("[yellow]ℹ[/yellow] Using reference subtitle (Sub-to-Sub).")
             ref_items = load_subtitles(reference)
             speech_segments = [
                 SpeechSegment(start=item.start, end=item.end, text=item.text)
                 for item in ref_items
             ]
         else:
-            # Senaryo B: Video veya ses dosyası
+            # Scenario B: Video or audio file
             if not check_ffmpeg():
-                return False, None, None, "Sistemde 'ffmpeg' bulunamadı."
+                return False, None, None, "'ffmpeg' was not found on the system."
 
-            # Gömülü altyazı kontrolü
+            # Check for embedded subtitles
             if use_embedded:
                 embedded_subs = get_embedded_subtitles(reference)
                 if embedded_subs:
                     ref_track = embedded_subs[0]['index']
                     if show_details:
-                        console.print(f"[green]✔[/green] Gömülü altyazı #{ref_track} referans olarak çekiliyor...")
+                        console.print(f"[green]✔[/green] Extracting embedded subtitle #{ref_track} as reference...")
                     extracted_sub = reference.parent / f"{reference.stem}_temp_ref.srt"
                     temp_files.append(extracted_sub)
                     extract_embedded_subtitle(reference, ref_track, extracted_sub)
@@ -109,18 +109,18 @@ def process_single_sync(
                         for item in ref_items
                     ]
 
-            # Gömülü altyazı yoksa veya kullanılmıyorsa ASR ile devam et
+            # If no embedded subtitle was found or used, continue with ASR
             if not speech_segments:
-                # 2. Sesi Çıkar — wav_path'i önceden temp_files'a ekle ki FFmpeg
-                # hata verse dahi finally bloğu geçici dosyayı temizleyebilsin.
+                # 2. Extract audio: register wav_path in temp_files upfront so the
+                # finally block cleans up temporary files even if FFmpeg fails.
                 import tempfile as _tmpmod
-                _tmp_wav = Path(_tmpmod.gettempdir()) / f"altyazi_senkron_{reference.stem}.wav"
+                _tmp_wav = Path(_tmpmod.gettempdir()) / f"subalign_{reference.stem}.wav"
                 temp_files.append(_tmp_wav)
-                status_msg = f"{progress_prefix}16kHz ses ayıklanıyor..." if progress_prefix else "16kHz ses ayıklanıyor (FFmpeg)..."
+                status_msg = f"{progress_prefix}Extracting 16kHz audio..." if progress_prefix else "Extracting 16kHz audio (FFmpeg)..."
                 with console.status(f"[bold green]{status_msg}[/bold green]"):
                     wav_path = extract_audio_wav(reference, output_wav=_tmp_wav)
 
-                # 3. Konuşma Tespiti (Whisper + Silero VAD)
+                # 3. Speech detection (Whisper + Silero VAD)
                 if detector is None:
                     compute_device = "cuda" if device == "cuda" else "cpu"
                     detector = SpeechDetector(
@@ -129,7 +129,7 @@ def process_single_sync(
                         cpu_threads=threads,
                     )
 
-                task_desc = f"[cyan]{progress_prefix}Ses & Konuşma Analizi ({model})...[/cyan]"
+                task_desc = f"[cyan]{progress_prefix}Audio & Speech Analysis ({model})...[/cyan]"
                 with Progress(
                     SpinnerColumn(),
                     TextColumn("[progress.description]{task.description}"),
@@ -153,19 +153,19 @@ def process_single_sync(
                     progress.update(task, completed=100.0)
 
                 if show_details:
-                    console.print(f"[green]✔[/green] [bold]{len(speech_segments)}[/bold] konuşma aralığı tespit edildi.")
+                    console.print(f"[green]✔[/green] Detected [bold]{len(speech_segments)}[/bold] speech segments.")
 
         if not speech_segments:
-            return False, None, None, "Seste konuşma tespit edilemedi veya referans altyazı boş."
+            return False, None, None, "No speech detected in audio or reference subtitle is empty."
 
-        # 4. Eşleştirme Motoru (RANSAC & Rhythm Fingerprinting)
-        with console.status("[bold green]RANSAC ve konuşma ritim eşleştirmesi yapılıyor...[/bold green]"):
+        # 4. Alignment engine (RANSAC & Rhythm Fingerprinting)
+        with console.status("[bold green]Running RANSAC and speech rhythm matching...[/bold green]"):
             matcher = SubtitleMatcher()
             result = matcher.align(target_items, speech_segments)
 
-        # 5. Snapping (Milisaniyelik Konuşma Kenetleme)
+        # 5. Snapping (millisecond-level speech boundary snapping)
         if not no_snap:
-            with console.status("[bold green]Milisaniyelik konuşma sınırlarına kenetleniyor...[/bold green]"):
+            with console.status("[bold green]Snapping to millisecond speech boundaries...[/bold green]"):
                 snapper = SubtitleSnapper()
                 final_subtitles = snapper.snap(target_items, speech_segments, result.segments)
         else:
@@ -177,7 +177,7 @@ def process_single_sync(
                         seg = s
                         break
                 final_subtitles.append(
-                    target_items.__class__(
+                    SubtitleItem(
                         index=sub.index,
                         start=seg.apply(sub.start),
                         end=seg.apply(sub.end),
@@ -185,10 +185,10 @@ def process_single_sync(
                     )
                 )
 
-        # 6. Doğrulama
+        # 6. Validation
         eval_metrics = AlignmentValidator.evaluate(final_subtitles, speech_segments, result)
 
-        # 7. Kaydet
+        # 7. Save
         save_srt(final_subtitles, output)
         return True, result, eval_metrics, ""
 
@@ -207,61 +207,61 @@ def process_single_sync(
 def sync_command(
     reference: Path = typer.Argument(
         ...,
-        help="Video dosyası, ses dosyası veya referans altyazı (.mkv, .mp4, .wav, .srt, vb.)",
+        help="Video file, audio file, or reference subtitle (.mkv, .mp4, .wav, .srt, etc.)",
         exists=True,
     ),
     target_sub: Path = typer.Argument(
         ...,
-        help="Senkronlanacak hedef altyazı dosyası (.srt, .vtt)",
+        help="Target subtitle file to synchronize (.srt, .vtt)",
         exists=True,
     ),
     output: Optional[Path] = typer.Option(
         None,
         "-o", "--output",
-        help="Çıktı altyazı dosya yolu. Varsayılan: <hedef>_synced.srt",
+        help="Output subtitle file path. Default: <target>_synced.srt",
     ),
     model: str = typer.Option(
         "base",
         "-m", "--model",
-        help="Whisper model boyutu: tiny, base, small, medium (Varsayılan: base)",
+        help="Whisper model size: tiny, base, small, medium (Default: base)",
     ),
     device: str = typer.Option(
         "auto",
         "-d", "--device",
-        help="Hesaplama birimi: cpu, cuda veya auto",
+        help="Compute device: cpu, cuda, or auto",
     ),
     no_snap: bool = typer.Option(
         False,
         "--no-snap",
-        help="Milisaniyelik konuşma başlangıç/bitiş kenetlemesini (snapping) devre dışı bırak.",
+        help="Disable millisecond-level speech start/end boundary snapping.",
     ),
     use_embedded: bool = typer.Option(
         False,
         "--use-embedded",
-        help="Videoda gömülü altyazı varsa ses yerine doğrudan gömülü altyazıyı referans al.",
+        help="Use embedded subtitle track as reference instead of audio if available.",
     ),
     threads: int = typer.Option(
         max(1, min(8, os.cpu_count() or 4)),
         "-t", "--threads",
-        help="CPU iş parçacığı (threads) sayısı.",
+        help="Number of CPU threads.",
     ),
     language: Optional[str] = typer.Option(
         None,
         "--lang",
-        help="Kaynak videonun ses dili (örn: tr, en, de). Boş bırakılırsa Whisper otomatik algılar.",
+        help="Source video audio language (e.g. en, tr, de). Auto-detected by Whisper if omitted.",
     ),
     vad_silence: int = typer.Option(
         300,
         "--vad-silence",
-        help="VAD: iki konuşma arasındaki minimum sessizlik süresi (ms). Küçük değer = daha fazla segment.",
+        help="VAD: minimum silence duration between speech segments (ms). Lower value = more segments.",
     ),
 ):
     """
-    Tek bir hedef altyazıyı video, ses veya referans altyazı ile senkronize eder.
+    Synchronizes a single target subtitle with a video, audio, or reference subtitle file.
     """
     console.print(
         Panel.fit(
-            "[bold cyan]altyazi-senkron[/bold cyan] - [bold white]AI Destekli Yüksek Hassasiyetli Senkronizasyon[/bold white]",
+            "[bold cyan]subalign[/bold cyan] - [bold white]AI-Powered High-Precision Subtitle Synchronization[/bold white]",
             border_style="cyan",
         )
     )
@@ -284,36 +284,36 @@ def sync_command(
     )
 
     if not success:
-        console.print(f"\n[bold red]Hata:[/bold red] {escape(str(err))}")
+        console.print(f"\n[bold red]Error:[/bold red] {escape(str(err))}")
         raise typer.Exit(code=1)
 
-    console.print(f"[bold green]✔ Altyazı başarıyla kaydedildi:[/bold green] [underline]{escape(str(output))}[/underline]\n")
+    console.print(f"[bold green]✔ Subtitle saved successfully:[/bold green] [underline]{escape(str(output))}[/underline]\n")
 
-    # Özet Tablosu
-    table = Table(title="Senkronizasyon Sonuç Raporu", show_header=True, header_style="bold magenta")
-    table.add_column("Metrik", style="dim", width=25)
-    table.add_column("Değer", style="bold")
+    # Summary table
+    table = Table(title="Synchronization Report", show_header=True, header_style="bold magenta")
+    table.add_column("Metric", style="dim", width=25)
+    table.add_column("Value", style="bold")
 
     speed_pct = (result.detected_speed - 1.0) * 100.0
     speed_str = f"{result.detected_speed:.5f}x"
     if abs(speed_pct) > 0.01:
-        speed_str += f" (%{speed_pct:+.2f} hız/FPS düzeltmesi)"
+        speed_str += f" ({speed_pct:+.2f}% speed/FPS correction)"
 
     status_color = "green" if eval_metrics["status"] in ["EXCELLENT", "GOOD"] else "yellow"
     if eval_metrics["status"] == "UNCERTAIN":
         status_color = "red"
 
-    table.add_row("Durum", f"[{status_color}]{eval_metrics['status']}[/{status_color}]")
-    table.add_row("Güven Skoru", f"%{eval_metrics['confidence_percentage']:.1f}")
-    table.add_row("Sesle Örtüşen Satırlar", f"{eval_metrics['matched_count']} / {eval_metrics['total_subtitles']} (%{eval_metrics['matched_ratio']*100:.1f})")
-    table.add_row("Hız Çarpanı", speed_str)
-    table.add_row("Sabit Gecikme (Offset)", f"{result.detected_offset:+.3f} saniye")
-    table.add_row("Parçalı Kesinti (Piecewise)", "Evet" if result.is_piecewise else "Hayır (Lineer)")
+    table.add_row("Status", f"[{status_color}]{eval_metrics['status']}[/{status_color}]")
+    table.add_row("Confidence Score", f"{eval_metrics['confidence_percentage']:.1f}%")
+    table.add_row("Audio-Matched Lines", f"{eval_metrics['matched_count']} / {eval_metrics['total_subtitles']} ({eval_metrics['matched_ratio']*100:.1f}%)")
+    table.add_row("Speed Multiplier", speed_str)
+    table.add_row("Fixed Offset", f"{result.detected_offset:+.3f} seconds")
+    table.add_row("Piecewise Cuts", "Yes" if result.is_piecewise else "No (Linear)")
 
     console.print(table)
 
     if result.warnings:
-        console.print("\n[bold yellow]Uyarılar:[/bold yellow]")
+        console.print("\n[bold yellow]Warnings:[/bold yellow]")
         for w in result.warnings:
             console.print(f"  [yellow]![/yellow] {w}")
 
@@ -322,67 +322,67 @@ def sync_command(
 def batch_command(
     directory: Path = typer.Argument(
         Path("."),
-        help="Video ve altyazıların bulunduğu klasör (Varsayılan: çalıştırılan dizin)",
+        help="Directory containing video and subtitle files (Default: current working directory)",
         exists=True,
     ),
     model: str = typer.Option(
         "base",
         "-m", "--model",
-        help="Whisper model boyutu: tiny, base, small, medium (Varsayılan: base)",
+        help="Whisper model size: tiny, base, small, medium (Default: base)",
     ),
     device: str = typer.Option(
         "auto",
         "-d", "--device",
-        help="Hesaplama birimi: cpu, cuda veya auto",
+        help="Compute device: cpu, cuda, or auto",
     ),
     no_snap: bool = typer.Option(
         False,
         "--no-snap",
-        help="Milisaniyelik konuşma kenetlemesini devre dışı bırak.",
+        help="Disable millisecond-level speech boundary snapping.",
     ),
     use_embedded: bool = typer.Option(
         False,
         "--use-embedded",
-        help="Videolarda gömülü altyazı varsa ses yerine doğrudan gömülü altyazıyı referans al.",
+        help="Use embedded subtitle tracks as reference instead of audio if available.",
     ),
     force: bool = typer.Option(
         False,
         "-f", "--force",
-        help=r"Zaten senkronlanmış .tr\[synced\].srt dosyası olsa bile tekrar işle.",
+        help=r"Reprocess even if a synced .<lang>\[synced].srt file already exists.",
     ),
     recursive: bool = typer.Option(
         False,
         "-r", "--recursive",
-        help="Alt dizinleri de tara.",
+        help="Scan subdirectories recursively.",
     ),
     threads: int = typer.Option(
         max(1, min(8, os.cpu_count() or 4)),
         "-t", "--threads",
-        help="CPU iş parçacığı sayısı.",
+        help="Number of CPU threads.",
     ),
     sub_lang: str = typer.Option(
-        "tr",
+        "en",
         "--sub-lang", "--sub",
-        help="Senkronlanacak altyazı dili (örn: tr, en, de veya tümü için 'all'). Varsayılan: tr",
+        help="Subtitle language to synchronize (e.g. en, tr, de, or 'all' for any). Default: en",
     ),
     language: Optional[str] = typer.Option(
         None,
         "--lang",
-        help="Kaynak videonun ses dili (örn: tr, en, de). Boş bırakılırsa Whisper otomatik algılar.",
+        help="Source video audio language (e.g. en, tr, de). Auto-detected by Whisper if omitted.",
     ),
     vad_silence: int = typer.Option(
         300,
         "--vad-silence",
-        help="VAD: iki konuşma arasındaki minimum sessizlik süresi (ms).",
+        help="VAD: minimum silence duration between speech segments (ms).",
     ),
 ):
     r"""
-    Dizindeki tüm videoları ve bunlara ait altyazıları (.tr.srt, .en.srt vb.) bulup
-    tek seferde senkronize ederek .<dil>\[synced\].srt formatında kaydeder.
+    Finds all videos and matching subtitles (.en.srt, .tr.srt, etc.) in a directory
+    and synchronizes them in batch, saving outputs in .<lang>\[synced].srt format.
     """
     console.print(
         Panel.fit(
-            "[bold cyan]altyazi-senkron batch[/bold cyan] - [bold white]Toplu Dizi / Film Senkronizasyonu[/bold white]",
+            "[bold cyan]subalign batch[/bold cyan] - [bold white]Batch TV Show / Movie Synchronization[/bold white]",
             border_style="cyan",
         )
     )
@@ -391,25 +391,28 @@ def batch_command(
     pairs = find_video_subtitle_pairs(directory, sub_lang=sub_lang, recursive=recursive)
 
     if not pairs:
-        console.print(f"[bold yellow]Uyarı:[/bold yellow] [underline]{directory}[/underline] dizininde eşleşen video ve .{sub_lang}.srt / .srt dosyası bulunamadı.")
+        console.print(
+            f"[bold yellow]Warning:[/bold yellow] No matching video and subtitle files found in "
+            f"[underline]{directory}[/underline] (looking for .{sub_lang}.srt / .srt)."
+        )
         raise typer.Exit(code=0)
 
-    console.print(f"[green]✔[/green] Toplam [bold]{len(pairs)}[/bold] adet video-altyazı eşleşmesi bulundu:\n")
+    console.print(f"[green]✔[/green] Found [bold]{len(pairs)}[/bold] video-subtitle pair(s):\n")
 
-    # Bulunan eşleşmeleri listele
+    # List discovered pairs
     pair_table = Table(show_header=True, header_style="bold cyan")
     pair_table.add_column("#", width=4)
-    pair_table.add_column("Video Dosyası")
-    pair_table.add_column(f"Kaynak Altyazı (.{sub_lang}.srt)")
-    pair_table.add_column(escape(f"Hedef Çıktı (.{sub_lang}[synced].srt)"))
-    pair_table.add_column("Durum", width=12)
+    pair_table.add_column("Video File")
+    pair_table.add_column(f"Source Subtitle (.{sub_lang}.srt)")
+    pair_table.add_column(escape(f"Target Output (.{sub_lang}[synced].srt)"))
+    pair_table.add_column("Status", width=15)
 
     to_process: List[Tuple[Path, Path, Path]] = []
     for idx, (vid, sub, out) in enumerate(pairs, start=1):
         if out.exists() and not force:
-            status_str = "[dim yellow]Zaten Var[/dim yellow]"
+            status_str = "[dim yellow]Already Exists[/dim yellow]"
         else:
-            status_str = "[bold green]Kuyrukta[/bold green]"
+            status_str = "[bold green]Queued[/bold green]"
             to_process.append((vid, sub, out))
 
         pair_table.add_row(str(idx), escape(vid.name), escape(sub.name), escape(out.name), status_str)
@@ -417,12 +420,15 @@ def batch_command(
     console.print(pair_table)
 
     if not to_process:
-        console.print(f"\n[bold green]Tüm dosyalar zaten senkronize edilmiş ({escape(f'.{sub_lang}[synced].srt')} mevcut).[/bold green] Yeniden senkronlamak için [bold]--force[/bold] kullanabilirsiniz.")
+        console.print(
+            f"\n[bold green]All files are already synchronized ({escape(f'.{sub_lang}[synced].srt')} exists).[/bold green] "
+            "Use [bold]--force[/bold] to reprocess."
+        )
         raise typer.Exit(code=0)
 
-    console.print(f"\n[bold cyan]Senkronize edilecek {len(to_process)} dosya işleniyor...[/bold cyan]\n")
+    console.print(f"\n[bold cyan]Processing {len(to_process)} file(s)...[/bold cyan]\n")
 
-    # Modeli döngüden önce tek seferde yükle
+    # Load model once before the loop
     compute_device = "cuda" if device == "cuda" else "cpu"
     detector = SpeechDetector(
         model_size=model,
@@ -433,8 +439,8 @@ def batch_command(
     results_summary = []
 
     for idx, (vid, sub, out) in enumerate(to_process, start=1):
-        console.rule(f"[bold magenta]Dosya {idx}/{len(to_process)}: {escape(vid.name)}[/bold magenta]")
-        
+        console.rule(f"[bold magenta]File {idx}/{len(to_process)}: {escape(vid.name)}[/bold magenta]")
+
         prefix = f"[{idx}/{len(to_process)}] "
         success, res, metrics, err = process_single_sync(
             reference=vid,
@@ -453,31 +459,34 @@ def batch_command(
         )
 
         if success:
-            console.print(f"[bold green]✔ Tamamlandı:[/bold green] {escape(out.name)} [cyan](Güven: %{metrics['confidence_percentage']:.1f} | Durum: {metrics['status']})[/cyan]\n")
+            console.print(
+                f"[bold green]✔ Done:[/bold green] {escape(out.name)} "
+                f"[cyan](Confidence: {metrics['confidence_percentage']:.1f}% | Status: {metrics['status']})[/cyan]\n"
+            )
             results_summary.append({
                 "file": vid.name,
                 "status": metrics["status"],
-                "confidence": f"%{metrics['confidence_percentage']:.1f}",
+                "confidence": f"{metrics['confidence_percentage']:.1f}%",
                 "offset": f"{res.detected_offset:+.2f}s",
                 "output": out.name,
             })
         else:
-            console.print(f"[bold red]✘ Hata:[/bold red] {escape(str(err))}\n")
+            console.print(f"[bold red]✘ Error:[/bold red] {escape(str(err))}\n")
             results_summary.append({
                 "file": vid.name,
-                "status": "HATA",
+                "status": "ERROR",
                 "confidence": "-",
                 "offset": "-",
                 "output": escape(str(err)),
             })
 
-    # Toplu İşlem Sonuç Özeti
-    summary_table = Table(title="Toplu Senkronizasyon Raporu", show_header=True, header_style="bold green")
+    # Batch summary report
+    summary_table = Table(title="Batch Synchronization Report", show_header=True, header_style="bold green")
     summary_table.add_column("Video")
-    summary_table.add_column("Durum")
-    summary_table.add_column("Güven Skoru")
-    summary_table.add_column("Gecikme (Offset)")
-    summary_table.add_column("Çıktı Dosyası")
+    summary_table.add_column("Status")
+    summary_table.add_column("Confidence")
+    summary_table.add_column("Offset")
+    summary_table.add_column("Output File")
 
     for r in results_summary:
         st = r["status"]
@@ -497,30 +506,30 @@ def batch_command(
 def info_command(
     media_path: Path = typer.Argument(
         ...,
-        help="İncelenecek medya dosyası (.mkv, .mp4, .avi, vb.)",
+        help="Media file to inspect (.mkv, .mp4, .avi, etc.)",
         exists=True,
     )
 ):
-    """Medya dosyasındaki ses ve gömülü altyazı akışlarını listeler."""
+    """Lists audio and embedded subtitle streams in a media file."""
     if not check_ffmpeg():
-        console.print("[bold red]Hata:[/bold red] Sistemde 'ffmpeg' ve 'ffprobe' bulunamadı.")
+        console.print("[bold red]Error:[/bold red] 'ffmpeg' and 'ffprobe' were not found on the system.")
         raise typer.Exit(code=1)
 
     subs = get_embedded_subtitles(media_path)
-    console.print(f"\n[bold cyan]{media_path.name}[/bold cyan] analizi:")
+    console.print(f"\nAnalysis for [bold cyan]{media_path.name}[/bold cyan]:")
     if not subs:
-        console.print("[yellow]Gömülü altyazı akışı bulunamadı.[/yellow]")
+        console.print("[yellow]No embedded subtitle streams found.[/yellow]")
     else:
-        console.print(f"[green]Bulunan gömülü altyazılar ({len(subs)} adet):[/green]")
+        console.print(f"[green]Found embedded subtitle stream(s) ({len(subs)}):[/green]")
         for s in subs:
-            def_badge = " [bold green](varsayılan)[/bold green]" if s['default'] else ""
-            console.print(f"  • Akış #{s['index']}: Dil: [bold]{s['language']}[/bold] | Format: {s['codec']}{def_badge}")
+            def_badge = " [bold green](default)[/bold green]" if s['default'] else ""
+            console.print(f"  • Stream #{s['index']}: Language: [bold]{s['language']}[/bold] | Format: {s['codec']}{def_badge}")
 
 
 def main():
     import sys
-    # Ergonomic shortcut: if user runs `altyazi-senkron .` or `altyazi-senkron <dir>`,
-    # automatically route to `batch` command!
+    # Ergonomic shortcut: if user runs `subalign .` or `subalign <dir>`,
+    # automatically route to the `batch` command.
     if len(sys.argv) > 1:
         first_arg = sys.argv[1]
         if first_arg == "." or (

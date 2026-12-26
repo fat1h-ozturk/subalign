@@ -1,7 +1,7 @@
 import pytest
 from pathlib import Path
-from altyazi_senkron.models import SubtitleItem
-from altyazi_senkron.subtitle import (
+from subalign.models import SubtitleItem
+from subalign.subtitle import (
     parse_timestamp,
     format_srt_timestamp,
     load_subtitles,
@@ -27,12 +27,12 @@ def test_format_srt_timestamp():
 def test_load_and_save_srt(tmp_path: Path):
     srt_content = """1
 00:00:05,000 --> 00:00:08,200
-Merhaba dünya!
-Bu bir test satırıdır.
+Hello world!
+This is a test line.
 
 2
 00:00:10.500 --> 00:00:14.000
-İkinci altyazı bloğu.
+Second subtitle block.
 """
     srt_file = tmp_path / "test.srt"
     srt_file.write_text(srt_content, encoding="utf-8")
@@ -41,7 +41,7 @@ Bu bir test satırıdır.
     assert len(items) == 2
     assert items[0].start == 5.0
     assert items[0].end == 8.2
-    assert "Merhaba dünya!" in items[0].text
+    assert "Hello world!" in items[0].text
     assert items[1].start == 10.5
     assert items[1].end == 14.0
 

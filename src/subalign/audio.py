@@ -97,7 +97,7 @@ def extract_audio_wav(
 
     if output_wav is None:
         temp_dir = tempfile.gettempdir()
-        output_wav = Path(temp_dir) / f"altyazi_senkron_{media_path.stem}.wav"
+        output_wav = Path(temp_dir) / f"subalign_{media_path.stem}.wav"
 
     output_wav.parent.mkdir(parents=True, exist_ok=True)
 

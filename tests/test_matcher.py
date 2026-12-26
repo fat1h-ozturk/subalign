@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
-from altyazi_senkron.models import SubtitleItem, SpeechSegment
-from altyazi_senkron.matcher import SubtitleMatcher
+from subalign.models import SubtitleItem, SpeechSegment
+from subalign.matcher import SubtitleMatcher
 
 
 def generate_dialogues(num_dialogues=60, base_interval=5.0):
