@@ -4,7 +4,7 @@
 
 ---
 
-## 🎯 Why subalign?
+## Why subalign?
 
 | Problem | ffsubsync / alass | subalign |
 | :--- | :--- | :--- |
@@ -18,7 +18,7 @@
 
 ---
 
-## 🚀 Installation Guide
+## Installation Guide
 
 To analyze audio from video files, your system needs **FFmpeg** and **Python (>= 3.9)**.
 
@@ -57,7 +57,7 @@ cd subalign
 
 ---
 
-#### 🪟 Windows Installation (via `pipx` - Recommended)
+#### Windows Installation (via `pipx` - Recommended)
 
 On Windows, **`pipx`** lets you run `subalign` as a standalone command from any folder (C:\, D:\, etc.).
 
@@ -77,7 +77,7 @@ On Windows, **`pipx`** lets you run `subalign` as a standalone command from any 
 
 ---
 
-#### 🐧 Linux & macOS Installation
+#### Linux & macOS Installation
 
 Choose any of the following methods:
 
@@ -105,7 +105,7 @@ ln -sf $(pwd)/.venv/bin/subalign ~/.local/bin/subalign
 
 ---
 
-## 💻 Usage Guide
+## Usage Guide
 
 Once installed, open a terminal in **any folder** and run `subalign` directly.
 
@@ -141,7 +141,7 @@ Synchronize a specific video and subtitle pair:
 subalign sync movie.mkv subtitles_en.srt -o synced_en.srt
 ```
 
-#### 💡 Tip: Parameters for Maximum Precision
+#### Tip: Parameters for Maximum Precision
 ```bash
 # Provide an audio language hint and a larger Whisper model for challenging audio:
 subalign sync movie.mkv subtitles_en.srt --lang en --model small
@@ -178,7 +178,7 @@ subalign info movie.mkv
 
 ---
 
-## ⚙️ Parameters & Options
+## Parameters & Options
 
 | Parameter | Command | Description |
 | :--- | :--- | :--- |
@@ -196,7 +196,7 @@ subalign info movie.mkv
 
 ---
 
-## 🧪 Running Tests
+## Running Tests
 
 The project is covered by 18 comprehensive unit and end-to-end integration tests:
 ```bash
